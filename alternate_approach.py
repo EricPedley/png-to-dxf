@@ -46,7 +46,10 @@ def main():
 
     # 4) For each component, extract contours (one exterior + zero or more interior holes)
     component_contours = []
-    contours_annotated = img.copy()
+    # create a white canvas (no overlay) for contour-only visualization
+    contours_annotated = np.full_like(img, 255)
+
+    base_seed = 12345
 
     for comp in components:
         label_id = comp['label']
@@ -78,8 +81,8 @@ def main():
         if ext_list[0] != ext_list[-1]:
             ext_list.append(ext_list[0])
 
-        interior_lists = []
-        # classify other contours as interior if their centroid lies inside the exterior
+        # gather other contours and classify them; store with metadata for stable sorting
+        interior_info = []
         for idx, cnt in enumerate(contours):
             if idx == max_idx:
                 continue
@@ -103,11 +106,15 @@ def main():
             if cnt_list and cnt_list[0] != cnt_list[-1]:
                 cnt_list.append(cnt_list[0])
 
-            if inside > 0:
-                interior_lists.append(cnt_list)
-            else:
-                # if not inside, still treat as interior to ensure a single exterior per component
-                interior_lists.append(cnt_list)
+            # compute area for stable ordering
+            area_cnt = abs(cv2.contourArea(cnt))
+
+            # keep contours that are holes or not; we'll treat all non-primary as interiors but sort them
+            interior_info.append({'contour': cnt, 'pts': cnt_list, 'area': area_cnt, 'centroid': (cx, cy), 'inside': inside > 0})
+
+        # sort interiors deterministically: by area descending, then by centroid y then x
+        interior_info.sort(key=lambda x: (-x['area'], x['centroid'][1], x['centroid'][0]))
+        interior_lists = [info['pts'] for info in interior_info]
 
         component_contours.append({
             'label': label_id,
@@ -115,11 +122,16 @@ def main():
             'interiors': interior_lists
         })
 
-        # draw contours on visualization: exterior in green, interiors in red
-        cv2.drawContours(contours_annotated, [exterior_cnt], -1, (0, 255, 0), 2)
-        for hole in interior_lists:
+        # draw contours on white canvas: exterior in green, interiors in deterministic random colors
+        cv2.drawContours(contours_annotated, [exterior_cnt], -1, (0, 255, 0), 1)
+
+        # deterministic RNG per component so colors and order are stable across runs
+        rng = np.random.default_rng(base_seed + int(label_id))
+        # pick colors in a mid-range (avoid near-white or near-black) so they show on white canvas
+        interior_colors = [tuple(int(c) for c in rng.integers(30, 226, size=3)) for _ in range(len(interior_lists))]
+        for hole, col in zip(interior_lists, interior_colors):
             # draw excluding duplicate closing point
-            cv2.drawContours(contours_annotated, [np.array(hole[:-1], dtype=np.int32)], -1, (0, 0, 255), 1)
+            cv2.drawContours(contours_annotated, [np.array(hole[:-1], dtype=np.int32)], -1, col, 1)
 
     # 5) Create a colored visualization of labels (kept for reference)
     h, w = labels.shape
