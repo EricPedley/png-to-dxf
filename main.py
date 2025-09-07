@@ -4,8 +4,16 @@ import numpy as np
 import time
 
 def main():
-    # locate image next to this script
-    img_path = os.path.join(os.path.dirname(__file__), "gg-goat.png")
+    # prompt user for image path (empty = default next to script)
+    default_path = os.path.join(os.path.dirname(__file__), "gg-goat.png")
+    user_input = input(f"Enter path to image [{default_path}]: ").strip()
+    img_path = user_input if user_input else default_path
+    # if a relative path was provided, prefer resolving it relative to the script directory
+    if not os.path.isabs(img_path):
+        candidate = os.path.join(os.path.dirname(__file__), img_path)
+        if os.path.exists(candidate):
+            img_path = candidate
+
     img = cv2.imread(img_path)
 
     if img is None:
