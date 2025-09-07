@@ -10,7 +10,12 @@ def main():
     if img is None:
         raise FileNotFoundError(f"Could not load image: {img_path}")
 
-    # 1) Convert to grayscale
+    # 1) Upscale image 3x and smooth
+    img = cv2.resize(img, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+    # apply Gaussian blur to smooth artifacts after upscaling
+    img = cv2.GaussianBlur(img, (5, 5), 0)
+
+    # 2) Convert to grayscale
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
     # optional: small blur to reduce noise before thresholding
@@ -18,7 +23,7 @@ def main():
 
     # 2) Thresholding
     # We use THRESH_BINARY_INV so that dark/black areas become foreground (white) in the binary image
-    _, thresh = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+    _, thresh = cv2.threshold(gray, 40, 255, cv2.THRESH_BINARY_INV)
 
     # 3) Connected components (blobs) on the binary image
     # connectedComponentsWithStats returns: (num_labels, labels, stats, centroids)
